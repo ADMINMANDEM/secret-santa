@@ -21,6 +21,7 @@
     "drizzle-orm": "^0.45.4",
     "geist": "^1.9.2",
     "next": "16.5.0",
+    "nodemailer": "^10.6.3",
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",

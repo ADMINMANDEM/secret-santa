@@ -73,22 +73,28 @@ reveal:   timelock([{edge_id, giver_id}], revealAt) joined with edges at reveal 
    set -a; . ./.env.local; set +a; npm run db:migrate
    ```
    Local `next dev` stays on your local Postgres via `.env.development.local` (git-ignored), so dev never writes to Neon.
-2. **Email.** Verify a sending domain in Resend and create an API key. Without it the draw
-   **refuses to run in production** (by design: the dev-mode link panel would let the organiser see everyone's assignment).
+2. **Email.** Pick one. With neither, the draw **refuses to run in production** (by design: the dev-mode link panel would
+   let the organiser see everyone's assignment).
+   - **Gmail SMTP (no domain needed):** turn on 2-Step Verification, then create an **app password**
+     (myaccount.google.com/apppasswords). Set `SMTP_USER` (the Gmail address) and `SMTP_PASS` (the 16-character app password).
+     Limit is roughly 500 emails a day.
+   - **Resend:** verify a sending domain and create an API key. Set `RESEND_API_KEY` and `MAIL_FROM`.
+   If both are set, Resend wins.
 3. **Vercel project.** Import the repo and set these environment variables:
 
    | Var | Notes |
    |---|---|
    | `DATABASE_URL` | Neon **pooled** URL (the app runs on this). `DATABASE_URL_UNPOOLED` is only for migrations from your machine |
    | `APP_URL` | Public origin, e.g. `https://santa.example.com`. Every emailed link is built from it; the app errors without it in production |
-   | `RESEND_API_KEY`, `MAIL_FROM` | `MAIL_FROM` must be on the verified domain |
+   | `SMTP_USER`, `SMTP_PASS` | Gmail address and app password (optional `SMTP_HOST`, `SMTP_PORT`, default `smtp.gmail.com:465`) |
+   | `RESEND_API_KEY`, `MAIL_FROM` | Alternative to SMTP. `MAIL_FROM` must be on the verified domain |
    | `ANTHROPIC_API_KEY` | Optional. Unset hides gift ideas. Set `ANTHROPIC_BASE_URL` to route via a gateway |
 
 4. **Smoke test after deploy:** create a group, join with 3 addresses you own, draw, open a link on your phone, and check the
    email arrives. Use a reveal time a couple of minutes ahead to see the drand reveal.
 
 Notes:
-- The server needs outbound HTTPS to `api.drand.sh`-family hosts (draw and reveal) and `api.resend.com`.
+- The server needs outbound HTTPS to `api.drand.sh`-family hosts (draw and reveal) and `api.resend.com` or `smtp.gmail.com:465`.
 - Responses on `/m`, `/g`, `/join` and `/api` are `no-store` + `noindex`, and `Referrer-Policy: no-referrer` is set everywhere.
 - Known gap: no rate limiting on group creation or late joins, so a leaked join code could be used to send link emails to arbitrary
   addresses. Put Vercel's firewall / rate limiting in front before sharing widely.
