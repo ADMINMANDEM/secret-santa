@@ -14,6 +14,9 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@neon/config": "^1.14.16",
+    "@neon/env": "^2.1.19",
+    "@vercel/functions": "^3.12.1",
     "drand-client": "^1.4.2",
     "drizzle-orm": "^0.45.4",
     "geist": "^1.9.2",

@@ -66,18 +66,20 @@ reveal:   timelock([{edge_id, giver_id}], revealAt) joined with edges at reveal 
 
 ## Deploying (Vercel + Neon)
 
-1. **Database.** Create a Neon project and copy the **pooled** connection string (host contains `-pooler`).
-   Migrate it once from your machine, and again after any schema change:
+1. **Database.** Link the Neon project (`neon init`, `neon deploy`), which writes `DATABASE_URL` (pooled, host contains
+   `-pooler`) and `DATABASE_URL_UNPOOLED` (direct) into `.env.local`. Migrate once from your machine, and again after any
+   schema change. `drizzle.config.ts` automatically uses the **direct** URL, because migrations must not go through the pooler:
    ```bash
-   DATABASE_URL='postgres://…-pooler…?sslmode=require' npm run db:migrate
+   set -a; . ./.env.local; set +a; npm run db:migrate
    ```
+   Local `next dev` stays on your local Postgres via `.env.development.local` (git-ignored), so dev never writes to Neon.
 2. **Email.** Verify a sending domain in Resend and create an API key. Without it the draw
    **refuses to run in production** (by design: the dev-mode link panel would let the organiser see everyone's assignment).
 3. **Vercel project.** Import the repo and set these environment variables:
 
    | Var | Notes |
    |---|---|
-   | `DATABASE_URL` | Neon pooled URL |
+   | `DATABASE_URL` | Neon **pooled** URL (the app runs on this). `DATABASE_URL_UNPOOLED` is only for migrations from your machine |
    | `APP_URL` | Public origin, e.g. `https://santa.example.com`. Every emailed link is built from it; the app errors without it in production |
    | `RESEND_API_KEY`, `MAIL_FROM` | `MAIL_FROM` must be on the verified domain |
    | `ANTHROPIC_API_KEY` | Optional. Unset hides gift ideas. Set `ANTHROPIC_BASE_URL` to route via a gateway |
