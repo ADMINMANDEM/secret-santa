@@ -21,7 +21,7 @@ const steps = [
 export default function Home() {
   return (
     <div className="flex flex-1 flex-col items-center bg-gradient-to-b from-red-50 via-zinc-50 to-emerald-50 font-sans dark:from-[#1c0709] dark:via-black dark:to-[#04160d]">
-      <main className="flex w-full max-w-3xl flex-1 flex-col gap-10 px-4 py-10 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:gap-16 sm:px-16 sm:py-24">
+      <main className="flex w-full max-w-3xl flex-1 flex-col gap-10 px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-14 sm:gap-16 sm:px-16 sm:py-24">
         <header className="flex flex-col gap-5">
           <p className="text-sm font-medium uppercase tracking-widest text-red-700 dark:text-red-400">
             Secret Santa

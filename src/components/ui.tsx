@@ -6,7 +6,7 @@ import type { ComponentProps, ReactNode } from "react";
 export function Page({ children, narrow = true }: { children: ReactNode; narrow?: boolean }) {
   return (
     <div className="flex flex-1 flex-col items-center bg-gradient-to-b from-red-50 via-zinc-50 to-emerald-50 font-sans dark:from-[#1c0709] dark:via-black dark:to-[#04160d]">
-      <main className={`flex w-full ${narrow ? "max-w-xl" : "max-w-3xl"} flex-1 flex-col gap-6 px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] sm:gap-8 sm:px-6 sm:py-16`}>
+      <main className={`flex w-full ${narrow ? "max-w-xl" : "max-w-3xl"} flex-1 flex-col gap-6 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-12 sm:gap-8 sm:px-6 sm:py-16`}>
         <Link href="/" className="text-sm font-medium uppercase tracking-widest text-red-700 dark:text-red-400">
           🎅 Secret Santa
         </Link>

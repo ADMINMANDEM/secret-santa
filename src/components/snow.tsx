@@ -36,10 +36,15 @@ function useMedia(query: string, server: boolean) {
 type Flake = { x: number; y: number; r: number; v: number; sway: number; phase: number; a: number };
 
 export function Snow() {
-  const enabled = useSyncExternalStore(subscribeSetting, readSetting, () => false);
+  const enabled = useSyncExternalStore(subscribeSetting, readSetting, () => true);
   // Assume reduced motion until we know otherwise, so nothing flashes for people who opted out.
   const reduced = useMedia("(prefers-reduced-motion: reduce)", true);
   const canvas = useRef<HTMLCanvasElement>(null);
+
+  // One switch for every festive effect (snow, lights, confetti). CSS and Confetti key off this attribute.
+  useEffect(() => {
+    document.documentElement.dataset.festive = enabled ? "on" : "off";
+  }, [enabled]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -122,8 +127,8 @@ export function Snow() {
         type="button"
         onClick={() => writeSetting(!enabled)}
         aria-pressed={enabled}
-        aria-label={enabled ? "Turn snow off" : "Turn snow on"}
-        title={enabled ? "Turn snow off" : "Turn snow on"}
+        aria-label={enabled ? "Turn festive effects off" : "Turn festive effects on"}
+        title={enabled ? "Turn festive effects off" : "Turn festive effects on"}
         className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex size-11 items-center justify-center rounded-full border border-black/[.1] bg-white/80 text-xl shadow-sm backdrop-blur transition-opacity hover:opacity-100 dark:border-white/[.2] dark:bg-black/60 opacity-70"
       >
         {enabled ? "❄️" : "☃️"}

@@ -24,3 +24,64 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* ---- Fairy lights (pure CSS: no JS, no hydration, safe to prerender) ---- */
+.lights {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 30;
+}
+.lights li {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  --c: #ff4d4d;
+}
+.lights li:nth-child(4n + 2) { --c: #ffd24d; }
+.lights li:nth-child(4n + 3) { --c: #3ddc84; }
+.lights li:nth-child(4n + 4) { --c: #4da3ff; }
+/* the wire: a sagging arc between this bulb and the previous one */
+.lights li::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: -50%;
+  width: 100%;
+  height: 20px;
+  border-bottom: 2px solid rgba(130, 130, 130, 0.55);
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+}
+/* the bulb, hanging from the junction */
+.lights li::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 12px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: var(--c);
+  box-shadow: 0 0 8px 2px var(--c);
+  animation: twinkle 2.6s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.41s);
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+@media (max-width: 640px) {
+  .lights li:nth-child(even) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lights li::after { animation: none; }
+}
+html[data-festive="off"] .lights { display: none; }

@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, errMsg, when } from "@/lib/client";
-import { ErrorNote, H1, H2, Card, Muted, Page } from "./ui";
+import { Confetti } from "./confetti";
+import { Button, ErrorNote, H1, H2, Card, Muted, Page } from "./ui";
 
 type Reveal =
   | { revealed: false; revealAt: string; groupName: string; pending: boolean }
@@ -36,6 +37,7 @@ function Countdown({ to }: { to: string }) {
 export function RevealView({ groupId }: { groupId: string }) {
   const [data, setData] = useState<Reveal | null>(null);
   const [error, setError] = useState("");
+  const [burst, setBurst] = useState(0);
 
   // Poll: while locked this also picks up the moment the reveal opens.
   useEffect(() => {
@@ -84,7 +86,12 @@ export function RevealView({ groupId }: { groupId: string }) {
   const scored = data.guesses.filter((g) => g.correct);
   return (
     <Page>
+      {/* Fires once when this view first shows revealed data, whether live or on arrival. */}
+      <Confetti fire burst={burst} />
       <H1>🎁 {data.groupName}: the reveal</H1>
+      <div>
+        <Button variant="ghost" onClick={() => setBurst((n) => n + 1)}>🎉 Again!</Button>
+      </div>
       {!data.cycleOk && <ErrorNote>The pairings don&apos;t form one clean loop. Someone may have dropped out mid-reveal.</ErrorNote>}
       <Card>
         <H2>Who had whom</H2>
