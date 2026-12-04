@@ -15,6 +15,9 @@ d("service (real Postgres)", () => {
   let clock = new Date("2026-12-01T10:00:00Z");
   let sent: { to: string; name: string; link: string }[] = [];
   let failMail = false;
+  let badLogin = false;
+  let senderUsed: string[] = [];
+  let sentViaSender: { to: string; link: string }[] = [];
 
   const deps: Deps = {
     db,
@@ -24,11 +27,25 @@ d("service (real Postgres)", () => {
     sealPart: async (refs, at) => ({ drandRound: Math.floor(at.getTime() / 1000), ciphertext: JSON.stringify(refs) }),
     openPart: async (ct) => JSON.parse(ct) as GiverRef[],
     mailer: {
+      configured: true,
       async send(m) {
         if (failMail) throw new Error("smtp down");
         sent.push({ to: m.to, name: m.name, link: m.link });
         return {};
       },
+    },
+    makeSenderMailer: (s) => {
+      senderUsed.push(s.user);
+      return {
+        configured: true,
+        verify: async () => {
+          if (badLogin) throw new ServiceError(400, "Couldn't sign in to that email account");
+        },
+        async send(m) {
+          sentViaSender.push({ to: m.to, link: m.link });
+          return {};
+        },
+      };
     },
   };
 
@@ -37,6 +54,9 @@ d("service (real Postgres)", () => {
     clock = new Date("2026-12-01T10:00:00Z");
     sent = [];
     failMail = false;
+    badLogin = false;
+    senderUsed = [];
+    sentViaSender = [];
   });
   afterAll(() => pool.end());
 
@@ -177,12 +197,13 @@ d("service (real Postgres)", () => {
     await expect(svc.leave(deps, ann.memberId, ann.authKey, await ann.edgeId())).rejects.toMatchObject({ status: 422 });
   });
 
-  it("late join splices into the cycle and emails the newcomer", async () => {
+  it("late join splices into the cycle and hands the newcomer their own link, with no email", async () => {
     const { g } = await drawn(4);
     sent = [];
-    await svc.joinGroup(deps, g.joinCode, { name: "Eve", email: "eve@x.test", likes: "", dislikes: "" });
-    expect(sent).toHaveLength(1);
-    const eve = await asMember(linkFor("eve@x.test"));
+    const joined = await svc.joinGroup(deps, g.joinCode, { name: "Eve", email: "eve@x.test", likes: "", dislikes: "" });
+    expect(sent).toHaveLength(0);
+    expect(joined.late && joined.link).toMatch(/\/m\/.+#k=/);
+    const eve = await asMember((joined as { link: string }).link);
     const edge = await svc.getEdgeView(deps, await eve.edgeId());
     expect(edge.receiver.name).not.toBe("Eve");
 
@@ -209,6 +230,32 @@ d("service (real Postgres)", () => {
 
     const bob = await asMember(linkFor("bob@x.test"));
     await expect(svc.submitGuess(deps, bob.memberId, bob.authKey, ids[0])).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("draws with the organiser's own account when given, and never touches the server mailer", async () => {
+    const { g } = await setup(4);
+    const r = await svc.draw(deps, g.groupId, g.adminToken, { provider: "gmail", user: "org@gmail.com", pass: "abcdabcdabcd" });
+    expect(r.count).toBe(4);
+    expect(senderUsed).toEqual(["org@gmail.com"]);
+    expect(sentViaSender).toHaveLength(4);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("fails fast, saving nothing, if the organiser's login is wrong", async () => {
+    const { g } = await setup(4);
+    badLogin = true;
+    await expect(
+      svc.draw(deps, g.groupId, g.adminToken, { provider: "gmail", user: "org@gmail.com", pass: "wrongwrong" }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect((await svc.getAdminView(deps, g.groupId, g.adminToken)).status).toBe("open");
+    expect(sentViaSender).toHaveLength(0);
+  });
+
+  it("needs a sender when the server has no mailer configured", async () => {
+    const { g } = await setup(3);
+    const bare: Deps = { ...deps, mailer: { configured: false, send: async () => Promise.reject(new Error("no")) } };
+    await expect(svc.draw(bare, g.groupId, g.adminToken)).rejects.toMatchObject({ status: 400 });
+    expect((await svc.getAdminView(bare, g.groupId, g.adminToken)).needsSender).toBe(true);
   });
 
   it("only lets joins pre-reveal", async () => {

@@ -73,21 +73,21 @@ reveal:   timelock([{edge_id, giver_id}], revealAt) joined with edges at reveal 
    set -a; . ./.env.local; set +a; npm run db:migrate
    ```
    Local `next dev` stays on your local Postgres via `.env.development.local` (git-ignored), so dev never writes to Neon.
-2. **Email.** Pick one. With neither, the draw **refuses to run in production** (by design: the dev-mode link panel would
-   let the organiser see everyone's assignment).
-   - **Gmail SMTP (no domain needed):** turn on 2-Step Verification, then create an **app password**
-     (myaccount.google.com/apppasswords). Set `SMTP_USER` (the Gmail address) and `SMTP_PASS` (the 16-character app password).
-     Limit is roughly 500 emails a day.
-   - **Resend:** verify a sending domain and create an API key. Set `RESEND_API_KEY` and `MAIL_FROM`.
-   If both are set, Resend wins.
+2. **Email: nothing to configure.** By default the **organiser enters their own email account** (Gmail, Yahoo, iCloud or Outlook,
+   with an app password) on the draw screen. It's used once to send that group's links and is never stored or logged, so you run
+   no sender and carry no abuse risk. Only fixed provider hosts are allowed (no arbitrary SMTP host).
+   - **Caveat, stated in the UI:** the provider keeps a copy of each email in the organiser's Sent folder, and each contains a
+     private link. The organiser must not open them (a spare account avoids the temptation).
+   - **Late joiners** are shown their link on the page right after joining (nothing is emailed). They must save it.
+   - *Optional server-wide sender:* set `SMTP_USER` + `SMTP_PASS` (Gmail app password) or `RESEND_API_KEY` + `MAIL_FROM`, and
+     organisers can leave the form blank. Don't do this on a public site: anyone could then send email from your account.
 3. **Vercel project.** Import the repo and set these environment variables:
 
    | Var | Notes |
    |---|---|
    | `DATABASE_URL` | Neon **pooled** URL (the app runs on this). `DATABASE_URL_UNPOOLED` is only for migrations from your machine |
    | `APP_URL` | Public origin, e.g. `https://santa.example.com`. Every emailed link is built from it; the app errors without it in production |
-   | `SMTP_USER`, `SMTP_PASS` | Gmail address and app password (optional `SMTP_HOST`, `SMTP_PORT`, default `smtp.gmail.com:465`) |
-   | `RESEND_API_KEY`, `MAIL_FROM` | Alternative to SMTP. `MAIL_FROM` must be on the verified domain |
+   | `SMTP_*` / `RESEND_*` | Optional, see step 2. Leave unset so organisers use their own account |
    | `ANTHROPIC_API_KEY` | Optional. Unset hides gift ideas. Set `ANTHROPIC_BASE_URL` to route via a gateway |
 
 4. **Smoke test after deploy:** create a group, join with 3 addresses you own, draw, open a link on your phone, and check the

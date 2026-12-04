@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
 import { openRevealPart, sealRevealPart } from "@/lib/timelock";
-import { createMailer } from "./mail";
+import { createMailer, createSenderMailer } from "./mail";
 import { ServiceError, type Deps } from "./service";
 
 function appUrl(): string {
@@ -18,6 +18,7 @@ export function getDeps(): Deps {
     sealPart: (refs, at) => sealRevealPart(refs, at),
     openPart: (ct) => openRevealPart(ct),
     mailer: createMailer(),
+    makeSenderMailer: (s) => createSenderMailer(s),
   };
 }
 

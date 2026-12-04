@@ -1,12 +1,13 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api, errMsg, money, useFragmentKey, when } from "@/lib/client";
-import { Button, Card, CopyBox, ErrorNote, H1, H2, Muted, Page, Select } from "./ui";
+import { Button, Card, CopyBox, ErrorNote, Field, H1, H2, Muted, Page, Select } from "./ui";
 
 type View = {
   group: { name: string; budgetMinor: number; currency: string; swapAt: string; revealAt: string };
   joinCode: string;
   status: "open" | "drawn" | "revealed";
+  needsSender: boolean;
   members: { id: string; name: string; email: string }[];
   leftCount: number;
   exclusions: { a: string; b: string }[];
@@ -155,23 +156,55 @@ export function AdminPanel({ groupId }: { groupId: string }) {
         <Card>
           <H2>Run the draw</H2>
           <Muted>
-            Everyone is emailed a private link. You won&apos;t see who got whom, and there&apos;s no undo. Needs at least 3 people.
+            Everyone is emailed their own private link. There&apos;s no undo, and it needs at least 3 people.
           </Muted>
-          <Button
-            disabled={busy || view.members.length < 3}
-            onClick={() =>
+          <form
+            className="flex flex-col gap-4"
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              const sender = view.needsSender || f.get("pass")
+                ? { provider: f.get("provider"), user: f.get("user"), pass: f.get("pass") }
+                : undefined;
               act(async () => {
                 const r = await api<{ devLinks: { name: string; link: string }[] }>(`/api/groups/${groupId}/draw`, {
-                  body: {},
+                  body: { sender },
                   adminKey: key,
                 });
                 setDevLinks(r.devLinks);
                 if (r.devLinks.length) sessionStorage.setItem(storeKey, JSON.stringify(r.devLinks));
-              })
-            }
+              });
+            }}
           >
-            {busy ? "Drawing…" : "Draw names"}
-          </Button>
+            <div className="flex flex-col gap-3 rounded-xl bg-zinc-100 p-3 dark:bg-zinc-900">
+              <p className="text-sm font-medium">Send the emails from your own account</p>
+              <Select label="Provider" name="provider" defaultValue="gmail">
+                <option value="gmail">Gmail</option>
+                <option value="yahoo">Yahoo</option>
+                <option value="icloud">iCloud</option>
+                <option value="outlook">Outlook</option>
+              </Select>
+              <Field label="Your email address" name="user" type="email" required={view.needsSender} autoComplete="off" />
+              <Field
+                label="App password"
+                name="pass"
+                type="password"
+                required={view.needsSender}
+                autoComplete="new-password"
+                hint="Not your normal password. Create an app password in your account's security settings (Gmail needs 2-Step Verification on)."
+              />
+              <ul className="list-disc pl-5 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+                <li>Used once to send these emails, then discarded. It&apos;s never saved or logged.</li>
+                <li>
+                  <b>Your Sent folder will keep a copy of every email, and each one contains someone&apos;s private link.</b>{" "}
+                  Don&apos;t open them, or you&apos;ll see who has whom. Using a spare account avoids the temptation.
+                </li>
+              </ul>
+              {!view.needsSender && <Muted>Optional: this server also has its own email set up, so you can leave these blank.</Muted>}
+            </div>
+            <Button disabled={busy || view.members.length < 3}>{busy ? "Signing in and drawing…" : "Draw names"}</Button>
+          </form>
         </Card>
       ) : (
         <Card>

@@ -41,13 +41,20 @@ export class ServiceError extends Error {
 
 export type MagicLinkMessage = { to: string; name: string; groupName: string; link: string };
 
+export type Mailer = { configured: boolean; send: (m: MagicLinkMessage) => Promise<{ devLink?: string }> };
+export type SenderMailer = Mailer & { verify: () => Promise<void> };
+export type SenderInput = { provider: string; user: string; pass: string };
+
 export type Deps = {
   db: Db;
   appUrl: string;
   now: () => Date;
   sealPart: (refs: GiverRef[], at: Date) => Promise<{ drandRound: number; ciphertext: string }>;
   openPart: (ciphertext: string) => Promise<GiverRef[]>;
-  mailer: { send: (m: MagicLinkMessage) => Promise<{ devLink?: string }> };
+  /** Server-wide mailer (optional in production). */
+  mailer: Mailer;
+  /** Builds a mailer that sends from the organiser's own account for one request. May throw on bad input. */
+  makeSenderMailer: (s: SenderInput) => SenderMailer;
 };
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -163,6 +170,7 @@ export async function getAdminView(deps: Deps, groupId: string, adminKey: unknow
     group: publicGroup(g),
     joinCode: g.joinCode,
     status: g.status,
+    needsSender: !deps.mailer.configured,
     members: ms.filter((m) => !m.leftAt).map(({ id, name, email }) => ({ id, name, email })),
     leftCount: ms.filter((m) => m.leftAt).length,
     exclusions: ex.map((e) => ({ a: e.memberA, b: e.memberB })),
@@ -221,13 +229,10 @@ export async function joinGroup(deps: Deps, joinCode: string, input: JoinInput) 
     const part = await deps.sealPart([splice.ref], g.revealAt);
     await tx.insert(revealParts).values({ groupId: g.id, ...part });
 
-    const sent = await deps.mailer.send({
-      to: email,
-      name,
-      groupName: g.name,
-      link: `${deps.appUrl}/m/${memberId}#k=${creds.token}`,
-    });
-    return { memberId, late: true as const, devLink: sent.devLink };
+    // Hand the link straight back to the person who just joined. No email: the organiser's login is gone
+    // after the draw, and the response goes to the joiner's own browser, not to the organiser.
+    const link = `${deps.appUrl}/m/${memberId}#k=${creds.token}`;
+    return { memberId, late: true as const, link };
   });
 }
 
@@ -268,8 +273,27 @@ export async function removeMember(deps: Deps, groupId: string, adminKey: unknow
 // Draw
 // ---------------------------------------------------------------------------
 
-export async function draw(deps: Deps, groupId: string, adminKey: unknown) {
+function buildSender(deps: Deps, sender: unknown): SenderMailer | null {
+  if (sender === undefined || sender === null) return null;
+  if (typeof sender !== "object") return fail(400, "Invalid sender");
+  const s = sender as Record<string, unknown>;
+  try {
+    return deps.makeSenderMailer({ provider: String(s.provider ?? ""), user: String(s.user ?? ""), pass: String(s.pass ?? "") });
+  } catch (e) {
+    // Messages from the builder are fixed strings about the input; they never echo the password.
+    return fail(400, e instanceof Error ? e.message : "Invalid sender");
+  }
+}
+
+export async function draw(deps: Deps, groupId: string, adminKey: unknown, sender?: unknown) {
   await requireAdmin(deps.db, groupId, adminKey);
+  const senderMailer = buildSender(deps, sender);
+  if (!senderMailer && !deps.mailer.configured) {
+    fail(400, "Enter the email account to send everyone's links from.");
+  }
+  // Check the login BEFORE touching the database, so a typo costs nothing.
+  if (senderMailer) await senderMailer.verify().catch((e) => fail(400, e instanceof Error ? e.message : "Couldn't sign in"));
+  const mailer: Mailer = senderMailer ?? deps.mailer;
 
   return deps.db.transaction(async (tx) => {
     const g = await lockGroup(tx, groupId);
@@ -307,7 +331,7 @@ export async function draw(deps: Deps, groupId: string, adminKey: unknown) {
     // Email last, still inside the transaction: if any send fails, nothing is committed.
     const results = await Promise.allSettled(
       issued.map(({ p, c }) =>
-        deps.mailer.send({
+        mailer.send({
           to: p.email,
           name: p.name,
           groupName: g.name,

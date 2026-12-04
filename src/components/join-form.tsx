@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, errMsg, money, when } from "@/lib/client";
-import { Button, Card, ErrorNote, Field, H1, Muted, Page, TextArea } from "./ui";
+import { Button, Card, CopyBox, ErrorNote, Field, H1, Muted, Page, TextArea } from "./ui";
 
 type Group = { id: string; name: string; budgetMinor: number; currency: string; swapAt: string; revealAt: string; status: string };
 
@@ -9,7 +9,7 @@ export function JoinForm({ code }: { code: string }) {
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ late: boolean; devLink?: string } | null>(null);
+  const [done, setDone] = useState<{ late: boolean; link?: string } | null>(null);
 
   useEffect(() => {
     api<Group>(`/api/join/${encodeURIComponent(code)}`).then(setGroup, (e) => setError(errMsg(e)));
@@ -21,7 +21,7 @@ export function JoinForm({ code }: { code: string }) {
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ late: boolean; devLink?: string }>(`/api/join/${encodeURIComponent(code)}`, {
+      const r = await api<{ late: boolean; link?: string }>(`/api/join/${encodeURIComponent(code)}`, {
         body: Object.fromEntries(f),
       });
       setDone(r);
@@ -39,11 +39,21 @@ export function JoinForm({ code }: { code: string }) {
         <H1>You&apos;re in 🎄</H1>
         {done.late ? (
           <Card>
-            <p className="text-sm">The draw had already happened, so you&apos;ve been slotted in. Your private link is on its way to your inbox.</p>
-            {done.devLink && (
-              <Muted>
-                Dev mode (no email key set): <a className="break-all underline" href={done.devLink}>{done.devLink}</a>
-              </Muted>
+            <p className="text-sm">
+              The draw had already happened, so you&apos;ve been slotted in. <b>This is your private link, shown only here.</b>{" "}
+              Save it now: nobody can recover it for you, and nothing is emailed.
+            </p>
+            {done.link && (
+              <>
+                <CopyBox value={done.link} />
+                <a
+                  className="text-sm underline"
+                  href={`mailto:?subject=${encodeURIComponent("My Secret Santa link")}&body=${encodeURIComponent(done.link)}`}
+                >
+                  Email it to myself
+                </a>
+                <a className="text-sm underline" href={done.link}>Open it now →</a>
+              </>
             )}
           </Card>
         ) : (
