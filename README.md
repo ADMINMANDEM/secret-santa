@@ -15,7 +15,7 @@ reveal is timelocked to the party via drand.
 | Service layer (create, join, draw, leave, guess, reveal), tested against real Postgres | `src/server/service.ts` | ✅ |
 | API routes (all mutations are POST) | `src/app/api/` | ✅ |
 | Email (Resend, dev-mode fallback shows links in the admin UI) | `src/server/mail.ts` | ✅ |
-| AI gift ideas (budget enforced in code on the output) | `src/server/ideas.ts` | ✅ off unless `ANTHROPIC_API_KEY` set |
+| Gift-idea prompt the giver pastes into their own AI (no server API, no key) | `src/lib/giftPrompt.ts` | ✅ |
 | UI: create, admin, join, private link, party reveal | `src/app/`, `src/components/` | ✅ |
 
 ```bash
@@ -34,7 +34,7 @@ npm run typecheck
 before the reveal, and anyone at all decrypting the reveal before `revealAt`.
 
 **Does not protect against:** the person running the server deliberately changing the code.
-The draw happens in server memory, and gift-idea requests momentarily touch a pairing. "Blind at
+The draw happens in server memory, and each member's private-link token passes through it once, at draw time. "Blind at
 rest, not blind in flight." Keep the repo public so cheating would at least be visible.
 
 ## How blindness works
@@ -61,8 +61,8 @@ reveal:   timelock([{edge_id, giver_id}], revealAt) joined with edges at reveal 
 2. Guesses are **insert-only** (PK on group + guesser). No update route exists.
 3. Insert edges in the shuffled order `materialise()` returns.
 4. Never log request bodies on edge or idea routes.
-5. AI gift ideas: fetch by edge ID (capability) without a session, and **enforce the budget in
-   code on the output**. Someone will put prompt injection in their likes box.
+5. Gift ideas are a copy-paste prompt built in the browser (`giftPrompt.ts`), so the server never calls a model. The recipient's
+   likes are fenced as data and stripped of `<`/`>`, because someone will put prompt injection in their likes box.
 
 ## Deploying (Vercel + Neon)
 
@@ -88,7 +88,6 @@ reveal:   timelock([{edge_id, giver_id}], revealAt) joined with edges at reveal 
    | `DATABASE_URL` | Neon **pooled** URL (the app runs on this). `DATABASE_URL_UNPOOLED` is only for migrations from your machine |
    | `APP_URL` | Public origin, e.g. `https://santa.example.com`. Every emailed link is built from it; the app errors without it in production |
    | `SMTP_*` / `RESEND_*` | Optional, see step 2. Leave unset so organisers use their own account |
-   | `ANTHROPIC_API_KEY` | Optional. Unset hides gift ideas. Set `ANTHROPIC_BASE_URL` to route via a gateway |
 
 4. **Smoke test after deploy:** create a group, join with 3 addresses you own, draw, open a link on your phone, and check the
    email arrives. Use a reveal time a couple of minutes ahead to see the drand reveal.

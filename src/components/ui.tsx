@@ -85,6 +85,33 @@ export const ErrorNote = ({ children }: { children: ReactNode }) =>
     </p>
   ) : null;
 
+export function CopyArea({ value, rows = 10 }: { value: string; rows?: number }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard needs https; the text is select-on-focus as a fallback.
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <textarea
+        readOnly
+        value={value}
+        rows={rows}
+        onFocus={(e) => e.currentTarget.select()}
+        className={`${inputCls} font-mono text-xs leading-5`}
+      />
+      <Button type="button" onClick={copy}>
+        {copied ? "Copied ✓" : "Copy prompt"}
+      </Button>
+    </div>
+  );
+}
+
 export function CopyBox({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {

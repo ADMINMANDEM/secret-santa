@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { deriveKeys, openEdgeRef } from "@/lib/crypto";
+import { buildGiftPrompt } from "@/lib/giftPrompt";
 import { api, errMsg, money, useFragmentKey, when } from "@/lib/client";
-import { Button, Card, ErrorNote, H1, H2, Muted, Page, Select } from "./ui";
+import { Button, Card, CopyArea, ErrorNote, H1, H2, Muted, Page, Select } from "./ui";
 
 type Group = { id: string; name: string; budgetMinor: number; currency: string; swapAt: string; revealAt: string };
 type Session = {
@@ -15,9 +16,7 @@ type Session = {
 type EdgeView = {
   receiver: { name: string; likes: string; dislikes: string };
   group: Group;
-  ideasEnabled: boolean;
 };
-type Idea = { title: string; why: string; priceMinor: number };
 
 export function MemberView({ memberId }: { memberId: string }) {
   const token = useFragmentKey();
@@ -28,7 +27,6 @@ export function MemberView({ memberId }: { memberId: string }) {
   const [error, setError] = useState("");
   const [fatal, setFatal] = useState("");
   const [busy, setBusy] = useState(false);
-  const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [left, setLeft] = useState(false);
 
   useEffect(() => {
@@ -114,34 +112,27 @@ export function MemberView({ memberId }: { memberId: string }) {
         </div>
       </Card>
 
-      {edge.ideasEnabled && (
-        <Card>
-          <H2>💡 Gift ideas</H2>
-          {ideas ? (
-            <ul className="flex flex-col gap-3 text-sm">
-              {ideas.length === 0 && <Muted>Nothing came back. Try again.</Muted>}
-              {ideas.map((i) => (
-                <li key={i.title}>
-                  <b>{i.title}</b> <span className="text-zinc-500">~{money(i.priceMinor, g.currency)}</span>
-                  <br />
-                  <span className="text-zinc-600 dark:text-zinc-400">{i.why}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Muted>Generated from their likes, kept within the budget.</Muted>
-          )}
-          <Button
-            variant="ghost"
-            disabled={busy}
-            onClick={() =>
-              run(async () => setIdeas((await api<{ ideas: Idea[] }>("/api/ideas", { body: { edgeId } })).ideas))
-            }
-          >
-            {busy ? "Thinking…" : ideas ? "More ideas" : "Suggest ideas"}
-          </Button>
-        </Card>
-      )}
+      <Card>
+        <H2>💡 Stuck for ideas?</H2>
+        <Muted>
+          Paste this into your favourite AI (ChatGPT, Claude, Gemini…). It already knows the budget, the deadline and what{" "}
+          {edge.receiver.name} likes, and it doesn&apos;t include their name.
+        </Muted>
+        <CopyArea
+          value={buildGiftPrompt({
+            likes: edge.receiver.likes,
+            dislikes: edge.receiver.dislikes,
+            budgetMinor: g.budgetMinor,
+            currency: g.currency,
+            swapAt: new Date(g.swapAt),
+          })}
+        />
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <a className="underline" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a>
+          <a className="underline" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
+          <a className="underline" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Open Gemini</a>
+        </div>
+      </Card>
 
       <Card>
         <H2>🕵️ Who&apos;s your Santa?</H2>
