@@ -106,7 +106,7 @@ async function requireMember(q: Q, memberId: string, authKey: unknown) {
   const id = requireUuid(memberId, "member id");
   const [m] = await q.select().from(members).where(eq(members.id, id));
   const h = await hashKey(authKey);
-  if (!m || m.leftAt || !m.authHash || !h || !timingSafeEqualHex(h, m.authHash)) fail(401, "Invalid link");
+  if (!m || m.leftAt || !m.authHash || !h || !timingSafeEqualHex(h, m.authHash)) fail(401, "This link isn't valid any more. If the organiser started the draw over, use the newest email.");
   return m;
 }
 
@@ -260,6 +260,50 @@ export async function removeExclusion(deps: Deps, groupId: string, adminKey: unk
   await deps.db
     .delete(exclusions)
     .where(and(eq(exclusions.groupId, g.id), eq(exclusions.memberA, lo), eq(exclusions.memberB, hi)));
+}
+
+/**
+ * Pre-draw only. After the draw nothing can be re-sent (the server never keeps anyone's key), so an edit
+ * would silently change nothing; the organiser should start over instead.
+ */
+export async function updateMemberEmail(deps: Deps, groupId: string, adminKey: unknown, memberId: unknown, email: unknown) {
+  const g = await requireAdmin(deps.db, groupId, adminKey);
+  if (g.status !== "open") fail(409, "The draw has happened, so nothing would be re-sent. Start the draw over to fix an address.");
+  const id = requireUuid(memberId, "member id");
+  const clean = cleanEmail(email);
+  await deps.db.transaction(async (tx) => {
+    await lockGroup(tx, g.id);
+    const rows = await tx
+      .select({ id: members.id, email: members.email, leftAt: members.leftAt })
+      .from(members)
+      .where(eq(members.groupId, g.id));
+    const me = rows.find((m) => m.id === id && !m.leftAt);
+    if (!me) fail(404, "Member not found");
+    const clash = rows.find((m) => m.id !== id && m.email === clean);
+    if (clash && !clash.leftAt) fail(409, "Someone in this group already has that email");
+    // A previously-left address may be reused; the unique index needs the old row out of the way.
+    if (clash) await tx.update(members).set({ email: `${clash.id}@left.invalid` }).where(eq(members.id, clash.id));
+    await tx.update(members).set({ email: clean }).where(eq(members.id, id));
+  });
+}
+
+/**
+ * Discards the draw so the organiser can fix something (a typo'd email, a late exclusion) and draw again.
+ * People and exclusions stay. Every old link dies, including any that went to a wrong address.
+ * Before the reveal only: afterwards people have seen the result.
+ */
+export async function resetDraw(deps: Deps, groupId: string, adminKey: unknown) {
+  await requireAdmin(deps.db, groupId, adminKey);
+  await deps.db.transaction(async (tx) => {
+    const g = await lockGroup(tx, groupId);
+    if (g.status !== "drawn") fail(409, "There's no draw to start over");
+    if (g.revealAt <= deps.now()) fail(409, "The reveal time has passed, so the draw can't be undone");
+    await tx.delete(guesses).where(eq(guesses.groupId, g.id));
+    await tx.delete(edges).where(eq(edges.groupId, g.id));
+    await tx.delete(revealParts).where(eq(revealParts.groupId, g.id));
+    await tx.update(members).set({ authHash: null, encEdgeRef: null }).where(eq(members.groupId, g.id));
+    await tx.update(groups).set({ status: "open" }).where(eq(groups.id, g.id));
+  });
 }
 
 /** Pre-draw only. After the draw, people remove themselves, because only they can prove their edge. */

@@ -18,6 +18,7 @@ export function AdminPanel({ groupId }: { groupId: string }) {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const [devLinks, setDevLinks] = useState<{ name: string; link: string }[]>([]);
   const storeKey = `santa-devlinks-${groupId}`;
 
@@ -92,19 +93,46 @@ export function AdminPanel({ groupId }: { groupId: string }) {
         {view.members.length === 0 && <Muted>Nobody yet. Share the invite link.</Muted>}
         <ul className="flex flex-col divide-y divide-black/[.06] dark:divide-white/[.1]">
           {view.members.map((m) => (
-            <li key={m.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-              <span className="min-w-0 break-words">
-                {m.name} <span className="break-all text-zinc-500">· {m.email}</span>
-              </span>
-              {open && (
-                <Button
-                  variant="ghost"
-                  className="h-10 px-4"
-                  disabled={busy}
-                  onClick={() => act(() => api(`/api/groups/${groupId}/members/remove`, { body: { memberId: m.id }, adminKey: key }))}
+            <li key={m.id} className="flex flex-col gap-2 py-2 text-sm">
+              {editing === m.id ? (
+                <form
+                  className="flex flex-col gap-2 sm:flex-row sm:items-end"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const email = String(new FormData(e.currentTarget).get("email"));
+                    act(async () => {
+                      await api(`/api/groups/${groupId}/members/email`, { body: { memberId: m.id, email }, adminKey: key });
+                      setEditing(null);
+                    });
+                  }}
                 >
-                  Remove
-                </Button>
+                  <Field label={`${m.name}'s email`} name="email" type="email" defaultValue={m.email} required autoFocus />
+                  <div className="flex gap-2">
+                    <Button disabled={busy}>Save</Button>
+                    <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0 break-words">
+                    {m.name} <span className="break-all text-zinc-500">· {m.email}</span>
+                  </span>
+                  {open && (
+                    <span className="flex gap-2">
+                      <Button variant="ghost" className="h-10 px-4" disabled={busy} onClick={() => setEditing(m.id)}>
+                        Edit email
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="h-10 px-4"
+                        disabled={busy}
+                        onClick={() => act(() => api(`/api/groups/${groupId}/members/remove`, { body: { memberId: m.id }, adminKey: key }))}
+                      >
+                        Remove
+                      </Button>
+                    </span>
+                  )}
+                </div>
               )}
             </li>
           ))}
@@ -211,6 +239,28 @@ export function AdminPanel({ groupId }: { groupId: string }) {
           <H2>✅ Drawn</H2>
           <Muted>{links.length > 0 ? "Links are below, so send each person theirs." : "Emails are out."} The reveal unlocks at the time above.</Muted>
           <a className="text-sm underline" href={`/g/${groupId}/reveal`}>Party reveal page →</a>
+          <div className="flex flex-col gap-2 rounded-xl bg-zinc-100 p-3 dark:bg-zinc-900">
+            <p className="text-sm font-medium">Someone didn&apos;t get their email?</p>
+            <Muted>
+              A link can&apos;t be re-sent: the server never keeps anyone&apos;s key, which is what keeps you blind. If an address was wrong,
+              start the draw over, fix the email, and draw again. Everyone gets a new link and <b>all old links stop working</b>, including
+              any that went to a wrong address. Anyone who already opened theirs will get a different person.
+            </Muted>
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => {
+                if (!confirm("Start the draw over? Every link sent so far stops working, and people who have already looked will get someone different.")) return;
+                act(async () => {
+                  await api(`/api/groups/${groupId}/reset`, { body: {}, adminKey: key });
+                  setDevLinks([]);
+                  sessionStorage.removeItem(storeKey);
+                });
+              }}
+            >
+              Start the draw over
+            </Button>
+          </div>
         </Card>
       )}
 

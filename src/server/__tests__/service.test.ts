@@ -258,6 +258,63 @@ d("service (real Postgres)", () => {
     expect((await svc.getAdminView(bare, g.groupId, g.adminToken)).needsSender).toBe(true);
   });
 
+  it("lets the organiser fix a typo'd email before the draw, with validation", async () => {
+    const { g, ids } = await setup(3);
+    await svc.updateMemberEmail(deps, g.groupId, g.adminToken, ids[0], "  ANN.Fixed@X.test ");
+    const view = await svc.getAdminView(deps, g.groupId, g.adminToken);
+    expect(view.members.find((m) => m.id === ids[0])?.email).toBe("ann.fixed@x.test");
+    await expect(svc.updateMemberEmail(deps, g.groupId, g.adminToken, ids[0], "not-an-email")).rejects.toMatchObject({ status: 400 });
+    await expect(svc.updateMemberEmail(deps, g.groupId, g.adminToken, ids[0], "bob@x.test")).rejects.toMatchObject({ status: 409 });
+    await expect(svc.updateMemberEmail(deps, g.groupId, "nope", ids[0], "a@b.co")).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("refuses to edit an email after the draw, since nothing would be resent", async () => {
+    const { g, ids } = await drawn(3);
+    await expect(svc.updateMemberEmail(deps, g.groupId, g.adminToken, ids[0], "new@x.test")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("starting over wipes the draw, kills old links, keeps people and exclusions, and allows a clean redraw", async () => {
+    const { g, ids } = await setup(4);
+    await svc.addExclusion(deps, g.groupId, g.adminToken, ids[0], ids[1]);
+    await svc.draw(deps, g.groupId, g.adminToken);
+    const oldAnn = await asMember(linkFor("ann@x.test"));
+    await svc.submitGuess(deps, oldAnn.memberId, oldAnn.authKey, ids[1]);
+
+    await svc.resetDraw(deps, g.groupId, g.adminToken);
+
+    const view = await svc.getAdminView(deps, g.groupId, g.adminToken);
+    expect(view.status).toBe("open");
+    expect(view.members).toHaveLength(4);
+    expect(view.exclusions).toHaveLength(1);
+    // The old link, including the one that may have gone to a typo'd address, is dead.
+    await expect(svc.getSession(deps, oldAnn.memberId, oldAnn.authKey)).rejects.toMatchObject({ status: 401 });
+
+    // Fix a typo'd address, then redraw. Everyone gets a fresh link.
+    await svc.updateMemberEmail(deps, g.groupId, g.adminToken, ids[2], "cat.fixed@x.test");
+    sent = [];
+    await svc.draw(deps, g.groupId, g.adminToken);
+    expect(sent).toHaveLength(4);
+    expect(sent.some((m) => m.to === "cat.fixed@x.test")).toBe(true);
+    const newAnn = await asMember(linkFor("ann@x.test"));
+    expect((await svc.getSession(deps, newAnn.memberId, newAnn.authKey)).guess).toBeNull();
+    await expect(svc.getSession(deps, oldAnn.memberId, oldAnn.authKey)).rejects.toMatchObject({ status: 401 });
+
+    const r = await revealPairs(g.groupId);
+    expect(r.pairs).toHaveLength(4);
+    expect(r.cycleOk).toBe(true);
+    // Exclusion still honoured on the second draw.
+    for (const p of r.pairs) expect((p.giver === "Ann" && p.receiver === "Bob") || (p.giver === "Bob" && p.receiver === "Ann")).toBe(false);
+  });
+
+  it("only allows starting over after a draw, before the reveal, and for the organiser", async () => {
+    const { g } = await setup(3);
+    await expect(svc.resetDraw(deps, g.groupId, g.adminToken)).rejects.toMatchObject({ status: 409 });
+    await svc.draw(deps, g.groupId, g.adminToken);
+    await expect(svc.resetDraw(deps, g.groupId, "nope")).rejects.toMatchObject({ status: 401 });
+    clock = new Date("2026-12-21T00:00:00Z");
+    await expect(svc.resetDraw(deps, g.groupId, g.adminToken)).rejects.toMatchObject({ status: 409 });
+  });
+
   it("only lets joins pre-reveal", async () => {
     const { g } = await drawn(3);
     clock = new Date("2026-12-21T00:00:00Z");

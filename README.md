@@ -17,6 +17,7 @@ reveal is timelocked to the party via drand.
 | Email (Resend, dev-mode fallback shows links in the admin UI) | `src/server/mail.ts` | ✅ |
 | Gift-idea prompt the giver pastes into their own AI (no server API, no key) | `src/lib/giftPrompt.ts` | ✅ |
 | UI: create, admin, join, private link, party reveal | `src/app/`, `src/components/` | ✅ |
+| Fix a typo'd email (before the draw) or start the draw over (before the reveal). A link can't be re-sent: the server never keeps keys | `src/server/service.ts` | ✅ |
 
 ```bash
 createdb santa && createdb santa_test
